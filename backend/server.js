@@ -1,60 +1,99 @@
-import express from 'express';
-import cors from 'cors';
-import dotenv from 'dotenv';
-import nodemailer from 'nodemailer';
+require('dotenv').config();
 
-dotenv.config();
+const express = require('express');
+const cors = require('cors');
+const nodemailer = require('nodemailer');
+const path = require('path');
 
 const app = express();
 const PORT = process.env.PORT || 5000;
 
-// Middleware
-app.use(cors());
+/* -------------------- MIDDLEWARE -------------------- */
+// Allow both production and local development
+const allowedOrigins = [
+  'https://lionsinternationaleyebankbangalore.in',
+  'http://localhost:5173',
+  'http://localhost:5174',
+  'http://localhost:3000',
+  'http://127.0.0.1:5173'
+];
+
+app.use(cors({
+  origin: function (origin, callback) {
+    // Allow requests with no origin (like mobile apps or curl requests)
+    if (!origin) return callback(null, true);
+    
+    if (allowedOrigins.indexOf(origin) !== -1) {
+      callback(null, true);
+    } else {
+      callback(null, false);
+    }
+  },
+  methods: ['GET', 'POST', 'OPTIONS'],
+  credentials: true,
+  allowedHeaders: ['Content-Type']
+}));
+
+// Additional CORS headers
+app.use((req, res, next) => {
+  const origin = req.headers.origin;
+  if (allowedOrigins.includes(origin)) {
+    res.header('Access-Control-Allow-Origin', origin);
+  }
+  res.header('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+  res.header('Access-Control-Allow-Headers', 'Content-Type');
+  
+  if (req.method === 'OPTIONS') {
+    return res.sendStatus(200);
+  }
+  next();
+});
+
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
-// Email transporter configuration
+/* -------------------- EMAIL TRANSPORTER -------------------- */
 const transporter = nodemailer.createTransport({
   host: process.env.EMAIL_HOST,
-  port: process.env.EMAIL_PORT,
-  secure: false, // true for 465, false for other ports
+  port: Number(process.env.EMAIL_PORT),
+  secure: false,
   auth: {
     user: process.env.EMAIL_USER,
     pass: process.env.EMAIL_PASSWORD,
   },
 });
 
-// Verify transporter configuration
-transporter.verify((error, success) => {
+transporter.verify((error) => {
   if (error) {
-    console.log('Email configuration error:', error);
+    console.error('❌ Email configuration error:', error);
   } else {
-    console.log('Email server is ready to send messages');
+    console.log('✅ Email server is ready');
   }
 });
 
-// Health check endpoint
+/* -------------------- HEALTH CHECK -------------------- */
 app.get('/api/health', (req, res) => {
-  res.json({ status: 'OK', message: 'Server is running' });
+  return res.status(200).json({
+    status: 'OK',
+    message: 'Server is running',
+  });
 });
 
-// Contact form endpoint
+/* -------------------- CONTACT FORM -------------------- */
 app.post('/api/contact', async (req, res) => {
   try {
     const { firstName, secondName, email, mobile, subject, message } = req.body;
 
-    // Validation
     if (!firstName || !email || !mobile || !subject || !message) {
-      return res.status(400).json({ 
-        success: false, 
-        message: 'Please fill all required fields' 
+      return res.status(400).json({
+        success: false,
+        message: 'All required fields must be filled',
       });
     }
 
-    // Email content
     const mailOptions = {
       from: process.env.EMAIL_USER,
-      to: process.env.EMAIL_TO.split(',').map(email => email.trim()).join(','),
+      to: process.env.EMAIL_TO,
       subject: `Contact Form: ${subject}`,
       html: `
         <h2>New Contact Form Submission</h2>
@@ -64,115 +103,100 @@ app.post('/api/contact', async (req, res) => {
         <p><strong>Subject:</strong> ${subject}</p>
         <p><strong>Message:</strong></p>
         <p>${message}</p>
-        <hr>
-        <p><em>Sent from BWLion Eye Bank Contact Form</em></p>
+        <hr/>
+        <p><em>From Lions Eye Bank Website</em></p>
       `,
     };
 
-    // Send email
     await transporter.sendMail(mailOptions);
 
-    res.status(200).json({ 
-      success: true, 
-      message: 'Your message has been sent successfully!' 
+    return res.status(200).json({
+      success: true,
+      message: 'Message sent successfully',
     });
+
   } catch (error) {
     console.error('Contact form error:', error);
-    res.status(500).json({ 
-      success: false, 
-      message: 'Failed to send message. Please try again later.' 
+    return res.status(500).json({
+      success: false,
+      message: 'Failed to send message: ' + error.message,
     });
   }
 });
 
-// Pledge form endpoint
+/* -------------------- PLEDGE FORM -------------------- */
 app.post('/api/pledge', async (req, res) => {
   try {
     const {
-      name,
-      email,
-      mobile,
-      gender,
-      bloodGroup,
-      dateOfBirth,
-      doorNo,
-      landmark,
-      area,
-      city,
-      state,
-      pincode,
-      relativeName,
-      relativeEmail,
-      relativeMobile,
+      name, email, mobile, gender, bloodGroup, dateOfBirth,
+      doorNo, landmark, area, city, state, pincode,
+      relativeName, relativeEmail, relativeMobile,
     } = req.body;
 
-    // Validation
     if (!name || !email || !mobile || !gender || !dateOfBirth) {
-      return res.status(400).json({ 
-        success: false, 
-        message: 'Please fill all required fields' 
+      return res.status(400).json({
+        success: false,
+        message: 'Required fields missing',
       });
     }
 
-    // Email content
     const mailOptions = {
       from: process.env.EMAIL_USER,
-      to: process.env.EMAIL_TO.split(',').map(email => email.trim()).join(','),
-      subject: `Eye Pledge Form: ${name}`,
+      to: process.env.EMAIL_TO,
+      subject: `Eye Pledge Form - ${name}`,
       html: `
-        <h2>New Eye Pledge Form Submission</h2>
-        
-        <h3>Personal Information</h3>
+        <h2>New Eye Pledge Submission</h2>
+        <h3>Personal Details</h3>
         <p><strong>Name:</strong> ${name}</p>
         <p><strong>Email:</strong> ${email}</p>
         <p><strong>Mobile:</strong> ${mobile}</p>
         <p><strong>Gender:</strong> ${gender}</p>
-        <p><strong>Blood Group:</strong> ${bloodGroup || 'Not provided'}</p>
-        <p><strong>Date of Birth:</strong> ${dateOfBirth}</p>
-        
-        <h3>Address Details</h3>
-        <p><strong>Door No./Street No.:</strong> ${doorNo || 'Not provided'}</p>
-        <p><strong>Landmark:</strong> ${landmark || 'Not provided'}</p>
-        <p><strong>Area:</strong> ${area || 'Not provided'}</p>
-        <p><strong>City:</strong> ${city || 'Not provided'}</p>
-        <p><strong>State:</strong> ${state || 'Not provided'}</p>
-        <p><strong>Pincode:</strong> ${pincode || 'Not provided'}</p>
-        
-        <h3>Relative Information</h3>
-        <p><strong>Relative Name:</strong> ${relativeName || 'Not provided'}</p>
-        <p><strong>Relative Email:</strong> ${relativeEmail || 'Not provided'}</p>
-        <p><strong>Relative Mobile:</strong> ${relativeMobile || 'Not provided'}</p>
-        
-        <hr>
-        <p><em>Sent from BWLion Eye Bank Pledge Form</em></p>
+        <p><strong>Blood Group:</strong> ${bloodGroup || 'N/A'}</p>
+        <p><strong>DOB:</strong> ${dateOfBirth}</p>
+        <h3>Address</h3>
+        <p>${doorNo || ''}, ${landmark || ''}</p>
+        <p>${area || ''}, ${city || ''}</p>
+        <p>${state || ''} - ${pincode || ''}</p>
+        <h3>Relative Details</h3>
+        <p><strong>Name:</strong> ${relativeName || 'N/A'}</p>
+        <p><strong>Email:</strong> ${relativeEmail || 'N/A'}</p>
+        <p><strong>Mobile:</strong> ${relativeMobile || 'N/A'}</p>
+        <hr/>
+        <p><em>From Lions Eye Bank Website</em></p>
       `,
     };
 
-    // Send email
     await transporter.sendMail(mailOptions);
 
-    res.status(200).json({ 
-      success: true, 
-      message: 'Your pledge has been submitted successfully! Thank you for your commitment.' 
+    return res.status(200).json({
+      success: true,
+      message: 'Pledge submitted successfully',
     });
+
   } catch (error) {
     console.error('Pledge form error:', error);
-    res.status(500).json({ 
-      success: false, 
-      message: 'Failed to submit pledge. Please try again later.' 
+    return res.status(500).json({
+      success: false,
+      message: 'Failed to submit pledge: ' + error.message,
     });
   }
 });
 
-// Error handling middleware
+/* -------------------- ERROR HANDLER -------------------- */
 app.use((err, req, res, next) => {
-  console.error(err.stack);
-  res.status(500).json({ 
-    success: false, 
-    message: 'Something went wrong!' 
+  console.error('Server error:', err);
+  return res.status(500).json({
+    success: false,
+    message: 'Internal server error',
   });
 });
 
-app.listen(PORT, () => {
-  console.log(`Server is running on http://localhost:${PORT}`);
-});
+/* -------------------- START SERVER -------------------- */
+if (require.main === module) {
+  app.listen(PORT, () => {
+    console.log(`🚀 Server running on port ${PORT}`);
+  });
+}
+
+// Export for Phusion Passenger
+module.exports = app;

@@ -1,0 +1,6 @@
+# Passenger Configuration
+PassengerEnabled on
+PassengerAppType node
+PassengerStartupFile app.js
+PassengerNodejs /usr/bin/node
+PassengerMinInstances 1

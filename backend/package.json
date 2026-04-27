@@ -2,10 +2,9 @@
   "name": "bwlion-backend",
   "version": "1.0.0",
   "description": "Backend server for BWLion Eye Bank",
-  "main": "server.js",
-  "type": "module",
+  "main": "app.js",
   "scripts": {
-    "start": "node server.js",
+    "start": "node app.js",
     "dev": "node --watch server.js"
   },
   "keywords": [],
